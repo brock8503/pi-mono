@@ -74,6 +74,7 @@ cp permission-gate.ts ~/.pi/agent/extensions/
 | `shutdown-command.ts` | Adds `/quit` command demonstrating `ctx.shutdown()` |
 | `reload-runtime.ts` | Adds `/reload-runtime` and `reload_runtime` tool showing safe reload flow |
 | `interactive-shell.ts` | Run interactive commands (vim, htop) with full terminal via `user_bash` hook |
+| `bang-pty/` | Opens a PTY-backed terminal inside Pi when the user types exactly `!!!`; shell transcript remains UI-only and is not sent to the model. |
 | `inline-bash.ts` | Expands `!{command}` patterns in prompts via `input` event transformation |
 
 ### Git Integration
