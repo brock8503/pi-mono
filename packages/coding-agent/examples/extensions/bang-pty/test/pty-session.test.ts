@@ -2,7 +2,13 @@ import { chmodSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { createPtySession, ensureExecutable, type PtyFactory, type PtyProcess } from "../src/pty-session.js";
+import {
+	createPtySession,
+	ensureExecutable,
+	getDefaultShellArgs,
+	type PtyFactory,
+	type PtyProcess,
+} from "../src/pty-session.js";
 
 function createFakePtyProcess(): PtyProcess & {
 	dataHandler?: (data: string) => void;
@@ -48,6 +54,21 @@ describe("ensureExecutable", () => {
 	});
 });
 
+describe("getDefaultShellArgs", () => {
+	it("starts bash-like shells as login and interactive", () => {
+		expect(getDefaultShellArgs("/opt/homebrew/bin/bash", {})).toEqual(["-l", "-i"]);
+		expect(getDefaultShellArgs("/bin/zsh", {})).toEqual(["-l", "-i"]);
+	});
+
+	it("uses explicit PI_BANG_PTY_SHELL_ARGS when provided", () => {
+		expect(getDefaultShellArgs("/bin/bash", { PI_BANG_PTY_SHELL_ARGS: "--noprofile --norc -i" })).toEqual([
+			"--noprofile",
+			"--norc",
+			"-i",
+		]);
+	});
+});
+
 describe("createPtySession", () => {
 	it("spawns the configured shell in the requested cwd", () => {
 		const fakeProcess = createFakePtyProcess();
@@ -62,13 +83,30 @@ describe("createPtySession", () => {
 			factory,
 		});
 
-		expect(factory).toHaveBeenCalledWith("/bin/zsh", [], {
+		expect(factory).toHaveBeenCalledWith("/bin/zsh", ["-l", "-i"], {
 			name: "xterm-256color",
 			cols: 80,
 			rows: 24,
 			cwd: "/tmp/project",
 			env: { TERM: "xterm-256color" },
 		});
+	});
+
+	it("uses explicit shell args when creating a session", () => {
+		const fakeProcess = createFakePtyProcess();
+		const factory: PtyFactory = vi.fn(() => fakeProcess);
+
+		createPtySession({
+			cwd: "/tmp/project",
+			shell: "/bin/bash",
+			shellArgs: ["--noprofile", "-i"],
+			cols: 80,
+			rows: 24,
+			env: {},
+			factory,
+		});
+
+		expect(factory).toHaveBeenCalledWith("/bin/bash", ["--noprofile", "-i"], expect.any(Object));
 	});
 
 	it("forwards writes, resizes, output, exit, and kill", () => {

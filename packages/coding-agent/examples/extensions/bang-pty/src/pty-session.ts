@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import * as nodePty from "node-pty";
 
 const require = createRequire(import.meta.url);
@@ -37,6 +37,7 @@ export type PtyFactory = (
 export type CreatePtySessionOptions = {
 	cwd: string;
 	shell: string;
+	shellArgs?: string[];
 	cols: number;
 	rows: number;
 	env: Record<string, string>;
@@ -54,7 +55,7 @@ export type PtySession = {
 
 export function createPtySession(options: CreatePtySessionOptions): PtySession {
 	const factory = options.factory ?? defaultPtyFactory;
-	const proc = factory(options.shell, [], {
+	const proc = factory(options.shell, options.shellArgs ?? getDefaultShellArgs(options.shell, options.env), {
 		name: "xterm-256color",
 		cols: Math.max(1, Math.floor(options.cols)),
 		rows: Math.max(1, Math.floor(options.rows)),
@@ -117,6 +118,19 @@ export function ensureExecutable(path: string): void {
 
 export function getDefaultShell(): string {
 	return process.env.PI_BANG_PTY_SHELL || process.env.SHELL || "/bin/sh";
+}
+
+export function getDefaultShellArgs(shell: string, env: Record<string, string | undefined> = process.env): string[] {
+	const explicit = env.PI_BANG_PTY_SHELL_ARGS;
+	if (explicit?.trim()) return splitShellArgs(explicit);
+
+	const name = basename(shell).toLowerCase();
+	if (name === "fish") return ["--login", "--interactive"];
+	return ["-l", "-i"];
+}
+
+function splitShellArgs(value: string): string[] {
+	return value.trim().split(/\s+/).filter(Boolean);
 }
 
 export function getDefaultPtyEnv(): Record<string, string> {

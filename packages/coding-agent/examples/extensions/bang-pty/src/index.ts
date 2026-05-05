@@ -13,6 +13,7 @@ import { isBangPtyTrigger, isBangPtyUserBashTrigger } from "./trigger.js";
 export type OpenTerminalOptions = {
 	rows: number;
 	shell?: string;
+	shellArgs?: string[];
 	factory?: PtyFactory;
 	setActiveSession?: (session: PtySession | undefined) => void;
 };
@@ -62,6 +63,7 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 				await openTerminal(ctx, {
 					rows,
 					shell: options.shell,
+					shellArgs: options.shellArgs,
 					factory: options.factory,
 					setActiveSession: (session) => {
 						activeSession = session;
@@ -124,6 +126,7 @@ export async function openBangPtyTerminal(
 	const shell = options.shell ?? getDefaultShell();
 	const rows = Math.max(1, Math.floor(options.rows));
 	const cols = Math.max(1, Math.floor(process.stdout.columns ?? 80));
+	const env = getDefaultPtyEnv();
 
 	return ctx.ui.custom<{ exitCode: number | null; output: string }>((tui, _theme, _keybindings, done) => {
 		const buffer = new HeadlessTerminalBuffer({ cols, rows });
@@ -133,9 +136,10 @@ export async function openBangPtyTerminal(
 		const session = createPtySession({
 			cwd: ctx.cwd,
 			shell,
+			shellArgs: options.shellArgs,
 			cols,
 			rows,
-			env: getDefaultPtyEnv(),
+			env,
 			factory: options.factory,
 			onData: (data) => {
 				writeChain = writeChain.then(() => buffer.write(data)).then(() => tui.requestRender());

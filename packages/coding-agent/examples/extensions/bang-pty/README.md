@@ -65,4 +65,5 @@ Expected: the PTY component closes and normal Pi input returns.
 ## Environment variables
 
 - `PI_BANG_PTY_SHELL` — shell executable. Defaults to `$SHELL`, then `/bin/sh`.
+- `PI_BANG_PTY_SHELL_ARGS` — optional whitespace-separated shell args. Defaults to login + interactive mode (`-l -i`, or `--login --interactive` for fish) so rc/profile files are loaded.
 - `PI_BANG_PTY_ROWS` — number of rows to allocate for the terminal component. Defaults to terminal height minus Pi chrome, clamped to 10–40 rows.
