@@ -8,7 +8,7 @@ import {
 } from "./pty-session.js";
 import { PtyTerminalComponent } from "./pty-terminal-component.js";
 import { HeadlessTerminalBuffer } from "./terminal-buffer.js";
-import { isBangPtyTrigger } from "./trigger.js";
+import { isBangPtyTrigger, isBangPtyUserBashTrigger } from "./trigger.js";
 
 export type OpenTerminalOptions = {
 	rows: number;
@@ -33,26 +33,24 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 	const rows = options.rows ?? getDefaultRows();
 	const openTerminal = options.openTerminal ?? openBangPtyTerminal;
 
-	pi.on("input", async (event, ctx) => {
-		if (!isBangPtyTrigger(event.text)) {
-			return { action: "continue" };
-		}
-
+	async function launchTerminal(ctx: ExtensionContext): Promise<{ output: string; exitCode: number }> {
 		if (!ctx.hasUI) {
-			ctx.ui.notify("PTY shell requires interactive Pi TUI mode.", "warning");
-			return { action: "handled" };
+			const output = "PTY shell requires interactive Pi TUI mode.";
+			ctx.ui.notify(output, "warning");
+			return { output, exitCode: 1 };
 		}
 
 		if (launching || activeSession) {
-			ctx.ui.notify("PTY shell is already active.", "warning");
-			return { action: "handled" };
+			const output = "PTY shell is already active.";
+			ctx.ui.notify(output, "warning");
+			return { output, exitCode: 1 };
 		}
 
 		launching = true;
 		ctx.ui.setStatus(STATUS_ID, ctx.ui.theme.fg("accent", "pty"));
 
 		try {
-			await openTerminal(ctx, {
+			const exitCode = await openTerminal(ctx, {
 				rows,
 				shell: options.shell,
 				factory: options.factory,
@@ -60,13 +58,41 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 					activeSession = session;
 				},
 			});
+			const normalizedExitCode = exitCode ?? 0;
+			return {
+				output: `(PTY shell exited with code ${normalizedExitCode})`,
+				exitCode: normalizedExitCode,
+			};
 		} finally {
 			launching = false;
 			activeSession = undefined;
 			ctx.ui.setStatus(STATUS_ID, undefined);
 		}
+	}
 
+	pi.on("input", async (event, ctx) => {
+		if (!isBangPtyTrigger(event.text)) {
+			return { action: "continue" };
+		}
+
+		await launchTerminal(ctx);
 		return { action: "handled" };
+	});
+
+	pi.on("user_bash", async (event, ctx) => {
+		if (!isBangPtyUserBashTrigger(event.command, event.excludeFromContext)) {
+			return;
+		}
+
+		const result = await launchTerminal(ctx);
+		return {
+			result: {
+				output: result.output,
+				exitCode: result.exitCode,
+				cancelled: false,
+				truncated: false,
+			},
+		};
 	});
 
 	pi.on("session_shutdown", async () => {

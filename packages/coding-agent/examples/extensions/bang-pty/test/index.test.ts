@@ -49,6 +49,7 @@ describe("registerBangPtyExtension", () => {
 		registerBangPtyExtension(pi, { rows: 4 });
 
 		expect(pi.on).toHaveBeenCalledWith("input", expect.any(Function));
+		expect(pi.on).toHaveBeenCalledWith("user_bash", expect.any(Function));
 		expect(pi.on).toHaveBeenCalledWith("session_shutdown", expect.any(Function));
 	});
 
@@ -85,6 +86,48 @@ describe("registerBangPtyExtension", () => {
 
 		expect(result).toEqual({ action: "handled" });
 		expect(ctx.ui.notify).toHaveBeenCalledWith("PTY shell requires interactive Pi TUI mode.", "warning");
+	});
+
+	it("handles Pi's parsed interactive !!! user_bash event and opens custom UI", async () => {
+		const { pi, handlers } = createFakePi();
+		const ctx = createFakeContext();
+		const openTerminal = vi.fn(async () => 0);
+		registerBangPtyExtension(pi, { rows: 4, openTerminal });
+
+		const result = await handlers.get("user_bash")?.(
+			{ type: "user_bash", command: "!", excludeFromContext: true, cwd: "/tmp/project" },
+			ctx,
+		);
+
+		expect(result).toEqual({
+			result: {
+				output: "(PTY shell exited with code 0)",
+				exitCode: 0,
+				cancelled: false,
+				truncated: false,
+			},
+		});
+		expect(openTerminal).toHaveBeenCalledWith(ctx, expect.objectContaining({ rows: 4 }));
+	});
+
+	it("does not intercept unrelated user_bash events", async () => {
+		const { pi, handlers } = createFakePi();
+		const ctx = createFakeContext();
+		const openTerminal = vi.fn(async () => 0);
+		registerBangPtyExtension(pi, { rows: 4, openTerminal });
+
+		const visibleBangResult = await handlers.get("user_bash")?.(
+			{ type: "user_bash", command: "!", excludeFromContext: false, cwd: "/tmp/project" },
+			ctx,
+		);
+		const hiddenLsResult = await handlers.get("user_bash")?.(
+			{ type: "user_bash", command: "ls", excludeFromContext: true, cwd: "/tmp/project" },
+			ctx,
+		);
+
+		expect(visibleBangResult).toBeUndefined();
+		expect(hiddenLsResult).toBeUndefined();
+		expect(openTerminal).not.toHaveBeenCalled();
 	});
 
 	it("kills the active PTY session during session shutdown", async () => {

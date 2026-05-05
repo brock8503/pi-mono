@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBangPtyTrigger } from "../src/trigger.js";
+import { isBangPtyTrigger, isBangPtyUserBashTrigger } from "../src/trigger.js";
 
 describe("isBangPtyTrigger", () => {
 	it("activates for exactly three bangs", () => {
@@ -21,5 +21,21 @@ describe("isBangPtyTrigger", () => {
 		expect(isBangPtyTrigger("!!!!")).toBe(false);
 		expect(isBangPtyTrigger("!!")).toBe(false);
 		expect(isBangPtyTrigger("")).toBe(false);
+	});
+});
+
+describe("isBangPtyUserBashTrigger", () => {
+	it("activates for Pi's parsed interactive !!! bash event", () => {
+		expect(isBangPtyUserBashTrigger("!", true)).toBe(true);
+	});
+
+	it("does not activate for visible ! commands", () => {
+		expect(isBangPtyUserBashTrigger("!", false)).toBe(false);
+	});
+
+	it("does not activate for other hidden bash commands", () => {
+		expect(isBangPtyUserBashTrigger("ls", true)).toBe(false);
+		expect(isBangPtyUserBashTrigger("! ls", true)).toBe(false);
+		expect(isBangPtyUserBashTrigger("", true)).toBe(false);
 	});
 });
