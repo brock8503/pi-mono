@@ -42,7 +42,7 @@ Inside the PTY session:
 printf 'hello from pty\n'
 ```
 
-Expected: the text appears in the terminal component. After the shell exits, the final normal-buffer contents are appended to the conversation as `bang-pty-output` so future model calls can use them.
+Expected: the text appears in the terminal component. After the shell exits, the final normal-buffer contents are appended to the conversation as `bang-pty-output` so future model calls can use them. The custom message content is the captured terminal text itself, without an explanatory prefix.
 
 ```bash
 printf '\033[2J\033[Htop-left'

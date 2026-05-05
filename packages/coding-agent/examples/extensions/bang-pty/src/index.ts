@@ -171,7 +171,7 @@ function sendCapturedOutput(pi: ExtensionAPI, output: string): void {
 	const truncated = truncateCapturedOutput(output);
 	pi.sendMessage({
 		customType: OUTPUT_CUSTOM_TYPE,
-		content: `PTY shell final normal-buffer output (alternate screen excluded):\n\n${truncated.text}`,
+		content: truncated.text,
 		display: true,
 		details: {
 			truncated: truncated.truncated,

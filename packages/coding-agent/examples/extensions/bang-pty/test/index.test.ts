@@ -148,8 +148,7 @@ describe("registerBangPtyExtension", () => {
 
 		expect(sendMessage).toHaveBeenCalledWith({
 			customType: "bang-pty-output",
-			content:
-				'PTY shell final normal-buffer output (alternate screen excluded):\n\n$ echo "hello world"\nhello world\n$ exit',
+			content: '$ echo "hello world"\nhello world\n$ exit',
 			display: true,
 			details: {
 				truncated: false,
