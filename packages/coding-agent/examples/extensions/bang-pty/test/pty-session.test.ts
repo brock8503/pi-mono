@@ -1,5 +1,8 @@
+import { chmodSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { createPtySession, type PtyFactory, type PtyProcess } from "../src/pty-session.js";
+import { createPtySession, ensureExecutable, type PtyFactory, type PtyProcess } from "../src/pty-session.js";
 
 function createFakePtyProcess(): PtyProcess & {
 	dataHandler?: (data: string) => void;
@@ -31,6 +34,19 @@ function createFakePtyProcess(): PtyProcess & {
 		},
 	};
 }
+
+describe("ensureExecutable", () => {
+	it("adds execute bits to helper binaries copied without them", () => {
+		const dir = mkdtempSync(join(tmpdir(), "bang-pty-mode-"));
+		const helper = join(dir, "spawn-helper");
+		writeFileSync(helper, "#!/bin/sh\n");
+		chmodSync(helper, 0o644);
+
+		ensureExecutable(helper);
+
+		expect(statSync(helper).mode & 0o111).not.toBe(0);
+	});
+});
 
 describe("createPtySession", () => {
 	it("spawns the configured shell in the requested cwd", () => {

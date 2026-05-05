@@ -63,6 +63,11 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 				output: `(PTY shell exited with code ${normalizedExitCode})`,
 				exitCode: normalizedExitCode,
 			};
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			const output = `PTY shell failed to start: ${message}`;
+			ctx.ui.notify(output, "error");
+			return { output, exitCode: 1 };
 		} finally {
 			launching = false;
 			activeSession = undefined;

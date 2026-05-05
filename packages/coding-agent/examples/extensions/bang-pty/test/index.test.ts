@@ -130,6 +130,30 @@ describe("registerBangPtyExtension", () => {
 		expect(openTerminal).not.toHaveBeenCalled();
 	});
 
+	it("returns an error bash result when PTY launch fails so Pi does not fall through to $ !", async () => {
+		const { pi, handlers } = createFakePi();
+		const ctx = createFakeContext();
+		const openTerminal = vi.fn(async () => {
+			throw new Error("posix_spawnp failed.");
+		});
+		registerBangPtyExtension(pi, { rows: 4, openTerminal });
+
+		const result = await handlers.get("user_bash")?.(
+			{ type: "user_bash", command: "!", excludeFromContext: true, cwd: "/tmp/project" },
+			ctx,
+		);
+
+		expect(result).toEqual({
+			result: {
+				output: "PTY shell failed to start: posix_spawnp failed.",
+				exitCode: 1,
+				cancelled: false,
+				truncated: false,
+			},
+		});
+		expect(ctx.ui.notify).toHaveBeenCalledWith("PTY shell failed to start: posix_spawnp failed.", "error");
+	});
+
 	it("kills the active PTY session during session shutdown", async () => {
 		const { pi, handlers } = createFakePi();
 		const ctx = createFakeContext();

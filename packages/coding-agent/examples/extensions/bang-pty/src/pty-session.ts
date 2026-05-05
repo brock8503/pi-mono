@@ -1,4 +1,9 @@
+import { chmodSync, existsSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import * as nodePty from "node-pty";
+
+const require = createRequire(import.meta.url);
 
 export type Disposable = {
 	dispose(): void;
@@ -90,7 +95,24 @@ function defaultPtyFactory(
 		env: Record<string, string>;
 	},
 ): PtyProcess {
+	ensureNodePtySpawnHelperExecutable();
 	return nodePty.spawn(file, args, options);
+}
+
+export function ensureNodePtySpawnHelperExecutable(): void {
+	if (process.platform !== "darwin") return;
+
+	const packageRoot = dirname(require.resolve("node-pty/package.json"));
+	const helperPath = join(packageRoot, "prebuilds", `darwin-${process.arch}`, "spawn-helper");
+	if (!existsSync(helperPath)) return;
+
+	ensureExecutable(helperPath);
+}
+
+export function ensureExecutable(path: string): void {
+	const stats = statSync(path);
+	if ((stats.mode & 0o111) !== 0) return;
+	chmodSync(path, stats.mode | 0o755);
 }
 
 export function getDefaultShell(): string {
