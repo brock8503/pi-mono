@@ -1,5 +1,8 @@
 import { CURSOR_MARKER, truncateToWidth } from "@mariozechner/pi-tui";
-import { Terminal } from "@xterm/headless";
+import type { Terminal as XtermTerminal } from "@xterm/headless";
+import headless from "@xterm/headless";
+
+const { Terminal } = headless;
 
 export type TerminalBufferSize = {
 	cols: number;
@@ -11,7 +14,7 @@ export type RenderOptions = {
 };
 
 export class HeadlessTerminalBuffer {
-	private readonly terminal: Terminal;
+	private readonly terminal: XtermTerminal;
 	private cols: number;
 	private rows: number;
 
