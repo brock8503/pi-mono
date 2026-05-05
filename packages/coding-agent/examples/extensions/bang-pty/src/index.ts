@@ -17,11 +17,16 @@ export type OpenTerminalOptions = {
 	setActiveSession?: (session: PtySession | undefined) => void;
 };
 
+export type OpenTerminalResult = number | null | { exitCode: number | null; output?: string };
+
 export type RegisterBangPtyOptions = OpenTerminalOptions & {
-	openTerminal?: (ctx: ExtensionContext, options: OpenTerminalOptions) => Promise<number | null>;
+	openTerminal?: (ctx: ExtensionContext, options: OpenTerminalOptions) => Promise<OpenTerminalResult>;
 };
 
 const STATUS_ID = "bang-pty";
+const OUTPUT_CUSTOM_TYPE = "bang-pty-output";
+const MAX_CAPTURE_LINES = 2000;
+const MAX_CAPTURE_BYTES = 50 * 1024;
 
 export default function (pi: ExtensionAPI): void {
 	registerBangPtyExtension(pi);
@@ -50,18 +55,20 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 		ctx.ui.setStatus(STATUS_ID, ctx.ui.theme.fg("accent", "pty"));
 
 		try {
-			const exitCode = await openTerminal(ctx, {
-				rows,
-				shell: options.shell,
-				factory: options.factory,
-				setActiveSession: (session) => {
-					activeSession = session;
-				},
-			});
-			const normalizedExitCode = exitCode ?? 0;
+			const terminalResult = normalizeOpenTerminalResult(
+				await openTerminal(ctx, {
+					rows,
+					shell: options.shell,
+					factory: options.factory,
+					setActiveSession: (session) => {
+						activeSession = session;
+					},
+				}),
+			);
+			sendCapturedOutput(pi, terminalResult.output);
 			return {
-				output: `(PTY shell exited with code ${normalizedExitCode})`,
-				exitCode: normalizedExitCode,
+				output: `(PTY shell exited with code ${terminalResult.exitCode})`,
+				exitCode: terminalResult.exitCode,
 			};
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -106,14 +113,18 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 	});
 }
 
-export async function openBangPtyTerminal(ctx: ExtensionContext, options: OpenTerminalOptions): Promise<number | null> {
+export async function openBangPtyTerminal(
+	ctx: ExtensionContext,
+	options: OpenTerminalOptions,
+): Promise<OpenTerminalResult> {
 	const shell = options.shell ?? getDefaultShell();
 	const rows = Math.max(1, Math.floor(options.rows));
 	const cols = Math.max(1, Math.floor(process.stdout.columns ?? 80));
 
-	return ctx.ui.custom<number | null>((tui, _theme, _keybindings, done) => {
+	return ctx.ui.custom<{ exitCode: number | null; output: string }>((tui, _theme, _keybindings, done) => {
 		const buffer = new HeadlessTerminalBuffer({ cols, rows });
 		let completed = false;
+		let writeChain = Promise.resolve();
 
 		const session = createPtySession({
 			cwd: ctx.cwd,
@@ -123,13 +134,15 @@ export async function openBangPtyTerminal(ctx: ExtensionContext, options: OpenTe
 			env: getDefaultPtyEnv(),
 			factory: options.factory,
 			onData: (data) => {
-				void buffer.write(data).then(() => tui.requestRender());
+				writeChain = writeChain.then(() => buffer.write(data)).then(() => tui.requestRender());
 			},
 			onExit: (event) => {
 				if (completed) return;
 				completed = true;
 				options.setActiveSession?.(undefined);
-				done(event.exitCode);
+				void writeChain.finally(() => {
+					done({ exitCode: event.exitCode, output: buffer.getNormalBufferText() });
+				});
 			},
 		});
 
@@ -142,6 +155,62 @@ export async function openBangPtyTerminal(ctx: ExtensionContext, options: OpenTe
 			requestRender: () => tui.requestRender(),
 		});
 	});
+}
+
+function normalizeOpenTerminalResult(result: OpenTerminalResult): { exitCode: number; output: string } {
+	if (typeof result === "number" || result === null) {
+		return { exitCode: result ?? 0, output: "" };
+	}
+
+	return { exitCode: result.exitCode ?? 0, output: result.output ?? "" };
+}
+
+function sendCapturedOutput(pi: ExtensionAPI, output: string): void {
+	if (output.trim().length === 0) return;
+
+	const truncated = truncateCapturedOutput(output);
+	pi.sendMessage({
+		customType: OUTPUT_CUSTOM_TYPE,
+		content: `PTY shell final normal-buffer output (alternate screen excluded):\n\n${truncated.text}`,
+		display: true,
+		details: {
+			truncated: truncated.truncated,
+			originalBytes: truncated.originalBytes,
+			originalLines: truncated.originalLines,
+		},
+	});
+}
+
+function truncateCapturedOutput(output: string): {
+	text: string;
+	truncated: boolean;
+	originalBytes: number;
+	originalLines: number;
+} {
+	const lines = output.split("\n");
+	const originalLines = lines.length;
+	const originalBytes = Buffer.byteLength(output, "utf8");
+	let selected = lines.slice(-MAX_CAPTURE_LINES);
+	let text = selected.join("\n");
+
+	while (selected.length > 1 && Buffer.byteLength(text, "utf8") > MAX_CAPTURE_BYTES) {
+		selected = selected.slice(1);
+		text = selected.join("\n");
+	}
+
+	if (Buffer.byteLength(text, "utf8") > MAX_CAPTURE_BYTES) {
+		text = text.slice(Math.max(0, text.length - MAX_CAPTURE_BYTES));
+	}
+
+	const truncated = selected.length < lines.length || originalBytes > Buffer.byteLength(text, "utf8");
+	if (!truncated) return { text, truncated, originalBytes, originalLines };
+
+	return {
+		text: `[truncated to last ${selected.length} lines / ${Buffer.byteLength(text, "utf8")} bytes]\n${text}`,
+		truncated,
+		originalBytes,
+		originalLines,
+	};
 }
 
 function getDefaultRows(): number {

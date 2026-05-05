@@ -1,6 +1,6 @@
 # Bang PTY Shell Proxy
 
-Type exactly `!!!` in Pi to open a PTY-backed terminal session inside Pi. The terminal session receives raw key input through a Pi custom UI component and renders output through `@xterm/headless`.
+Type exactly `!!!` in Pi to open a PTY-backed terminal session inside Pi. The terminal session receives raw key input through a Pi custom UI component and renders output through `@xterm/headless`. When the shell exits, the extension captures the final normal terminal buffer, excluding alternate-screen contents from programs like Vim, and appends it as a custom message for future model calls.
 
 ## Install dependencies
 
@@ -42,7 +42,7 @@ Inside the PTY session:
 printf 'hello from pty\n'
 ```
 
-Expected: the text appears in the terminal component and is not sent to the model.
+Expected: the text appears in the terminal component. After the shell exits, the final normal-buffer contents are appended to the conversation as `bang-pty-output` so future model calls can use them.
 
 ```bash
 printf '\033[2J\033[Htop-left'

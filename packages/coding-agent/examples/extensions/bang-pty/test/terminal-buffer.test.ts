@@ -39,4 +39,18 @@ describe("HeadlessTerminalBuffer", () => {
 		const lines = buffer.render(10, { focused: true });
 		expect(lines[0]).toContain(CURSOR_MARKER);
 	});
+
+	it("captures the final normal buffer without alternate-screen contents", async () => {
+		const buffer = new HeadlessTerminalBuffer({ cols: 40, rows: 4 });
+
+		await buffer.write("$ echo normal\r\nnormal output\r\n");
+		await buffer.write("\x1b[?1049halt-screen output");
+		await buffer.write("\x1b[?1049l$ exit\r\n");
+
+		const output = buffer.getNormalBufferText();
+		expect(output).toContain("$ echo normal");
+		expect(output).toContain("normal output");
+		expect(output).toContain("$ exit");
+		expect(output).not.toContain("alt-screen output");
+	});
 });

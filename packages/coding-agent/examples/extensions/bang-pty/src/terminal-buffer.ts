@@ -50,6 +50,21 @@ export class HeadlessTerminalBuffer {
 		return { cols: this.cols, rows: this.rows };
 	}
 
+	getNormalBufferText(): string {
+		const normal = this.terminal.buffer.normal;
+		const lines: string[] = [];
+
+		for (let row = 0; row < normal.length; row++) {
+			lines.push(normal.getLine(row)?.translateToString(true) ?? "");
+		}
+
+		while (lines.length > 0 && lines[lines.length - 1] === "") {
+			lines.pop();
+		}
+
+		return lines.join("\n");
+	}
+
 	render(width: number, options: RenderOptions = {}): string[] {
 		const renderWidth = Math.max(1, Math.floor(width));
 		if (renderWidth !== this.cols) {

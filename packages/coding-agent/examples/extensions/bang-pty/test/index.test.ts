@@ -7,12 +7,14 @@ type Handler = (event: any, ctx: any) => unknown | Promise<unknown>;
 
 function createFakePi() {
 	const handlers = new Map<string, Handler>();
+	const sendMessage = vi.fn();
 	const pi = {
 		on: vi.fn((name: string, handler: Handler) => {
 			handlers.set(name, handler);
 		}),
+		sendMessage,
 	} as unknown as ExtensionAPI;
-	return { pi, handlers };
+	return { pi, handlers, sendMessage };
 }
 
 function createFakeContext() {
@@ -128,6 +130,47 @@ describe("registerBangPtyExtension", () => {
 		expect(visibleBangResult).toBeUndefined();
 		expect(hiddenLsResult).toBeUndefined();
 		expect(openTerminal).not.toHaveBeenCalled();
+	});
+
+	it("sends captured PTY output as a custom message for future model calls", async () => {
+		const { pi, handlers, sendMessage } = createFakePi();
+		const ctx = createFakeContext();
+		const openTerminal = vi.fn(async () => ({
+			exitCode: 0,
+			output: '$ echo "hello world"\nhello world\n$ exit',
+		}));
+		registerBangPtyExtension(pi, { rows: 4, openTerminal });
+
+		await handlers.get("user_bash")?.(
+			{ type: "user_bash", command: "!", excludeFromContext: true, cwd: "/tmp/project" },
+			ctx,
+		);
+
+		expect(sendMessage).toHaveBeenCalledWith({
+			customType: "bang-pty-output",
+			content:
+				'PTY shell final normal-buffer output (alternate screen excluded):\n\n$ echo "hello world"\nhello world\n$ exit',
+			display: true,
+			details: {
+				truncated: false,
+				originalBytes: 39,
+				originalLines: 3,
+			},
+		});
+	});
+
+	it("does not send an empty PTY output message", async () => {
+		const { pi, handlers, sendMessage } = createFakePi();
+		const ctx = createFakeContext();
+		const openTerminal = vi.fn(async () => ({ exitCode: 0, output: "\n\n" }));
+		registerBangPtyExtension(pi, { rows: 4, openTerminal });
+
+		await handlers.get("user_bash")?.(
+			{ type: "user_bash", command: "!", excludeFromContext: true, cwd: "/tmp/project" },
+			ctx,
+		);
+
+		expect(sendMessage).not.toHaveBeenCalled();
 	});
 
 	it("returns an error bash result when PTY launch fails so Pi does not fall through to $ !", async () => {
