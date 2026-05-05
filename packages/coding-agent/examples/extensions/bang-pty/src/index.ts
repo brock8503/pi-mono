@@ -38,7 +38,10 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 	const rows = options.rows ?? getDefaultRows();
 	const openTerminal = options.openTerminal ?? openBangPtyTerminal;
 
-	async function launchTerminal(ctx: ExtensionContext): Promise<{ output: string; exitCode: number }> {
+	async function launchTerminal(
+		ctx: ExtensionContext,
+		launchOptions: { displayCapturedOutput: boolean },
+	): Promise<{ output: string; exitCode: number }> {
 		if (!ctx.hasUI) {
 			const output = "PTY shell requires interactive Pi TUI mode.";
 			ctx.ui.notify(output, "warning");
@@ -65,9 +68,10 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 					},
 				}),
 			);
-			sendCapturedOutput(pi, terminalResult.output);
+			const captured = prepareCapturedOutput(terminalResult.output);
+			sendCapturedOutput(pi, captured, launchOptions.displayCapturedOutput);
 			return {
-				output: `(PTY shell exited with code ${terminalResult.exitCode})`,
+				output: captured?.text ?? "",
 				exitCode: terminalResult.exitCode,
 			};
 		} catch (error) {
@@ -87,7 +91,7 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 			return { action: "continue" };
 		}
 
-		await launchTerminal(ctx);
+		await launchTerminal(ctx, { displayCapturedOutput: true });
 		return { action: "handled" };
 	});
 
@@ -96,7 +100,7 @@ export function registerBangPtyExtension(pi: ExtensionAPI, options: Partial<Regi
 			return;
 		}
 
-		const result = await launchTerminal(ctx);
+		const result = await launchTerminal(ctx, { displayCapturedOutput: false });
 		return {
 			result: {
 				output: result.output,
@@ -165,28 +169,34 @@ function normalizeOpenTerminalResult(result: OpenTerminalResult): { exitCode: nu
 	return { exitCode: result.exitCode ?? 0, output: result.output ?? "" };
 }
 
-function sendCapturedOutput(pi: ExtensionAPI, output: string): void {
-	if (output.trim().length === 0) return;
-
-	const truncated = truncateCapturedOutput(output);
-	pi.sendMessage({
-		customType: OUTPUT_CUSTOM_TYPE,
-		content: truncated.text,
-		display: true,
-		details: {
-			truncated: truncated.truncated,
-			originalBytes: truncated.originalBytes,
-			originalLines: truncated.originalLines,
-		},
-	});
-}
-
-function truncateCapturedOutput(output: string): {
+type CapturedOutput = {
 	text: string;
 	truncated: boolean;
 	originalBytes: number;
 	originalLines: number;
-} {
+};
+
+function prepareCapturedOutput(output: string): CapturedOutput | undefined {
+	if (output.trim().length === 0) return undefined;
+	return truncateCapturedOutput(output);
+}
+
+function sendCapturedOutput(pi: ExtensionAPI, captured: CapturedOutput | undefined, display: boolean): void {
+	if (!captured) return;
+
+	pi.sendMessage({
+		customType: OUTPUT_CUSTOM_TYPE,
+		content: captured.text,
+		display,
+		details: {
+			truncated: captured.truncated,
+			originalBytes: captured.originalBytes,
+			originalLines: captured.originalLines,
+		},
+	});
+}
+
+function truncateCapturedOutput(output: string): CapturedOutput {
 	const lines = output.split("\n");
 	const originalLines = lines.length;
 	const originalBytes = Buffer.byteLength(output, "utf8");

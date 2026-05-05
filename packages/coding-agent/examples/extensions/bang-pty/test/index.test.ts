@@ -103,7 +103,7 @@ describe("registerBangPtyExtension", () => {
 
 		expect(result).toEqual({
 			result: {
-				output: "(PTY shell exited with code 0)",
+				output: "",
 				exitCode: 0,
 				cancelled: false,
 				truncated: false,
@@ -132,24 +132,30 @@ describe("registerBangPtyExtension", () => {
 		expect(openTerminal).not.toHaveBeenCalled();
 	});
 
-	it("sends captured PTY output as a custom message for future model calls", async () => {
+	it("returns captured PTY output in the user_bash card and hides the context copy", async () => {
 		const { pi, handlers, sendMessage } = createFakePi();
 		const ctx = createFakeContext();
-		const openTerminal = vi.fn(async () => ({
-			exitCode: 0,
-			output: '$ echo "hello world"\nhello world\n$ exit',
-		}));
+		const output = '$ echo "hello world"\nhello world\n$ exit';
+		const openTerminal = vi.fn(async () => ({ exitCode: 0, output }));
 		registerBangPtyExtension(pi, { rows: 4, openTerminal });
 
-		await handlers.get("user_bash")?.(
+		const result = await handlers.get("user_bash")?.(
 			{ type: "user_bash", command: "!", excludeFromContext: true, cwd: "/tmp/project" },
 			ctx,
 		);
 
+		expect(result).toEqual({
+			result: {
+				output,
+				exitCode: 0,
+				cancelled: false,
+				truncated: false,
+			},
+		});
 		expect(sendMessage).toHaveBeenCalledWith({
 			customType: "bang-pty-output",
-			content: '$ echo "hello world"\nhello world\n$ exit',
-			display: true,
+			content: output,
+			display: false,
 			details: {
 				truncated: false,
 				originalBytes: 39,
