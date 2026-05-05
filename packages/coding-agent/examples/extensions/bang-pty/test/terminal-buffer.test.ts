@@ -40,6 +40,17 @@ describe("HeadlessTerminalBuffer", () => {
 		expect(lines[0]).toContain(CURSOR_MARKER);
 	});
 
+	it("preserves terminal foreground colors when rendering", async () => {
+		const buffer = new HeadlessTerminalBuffer({ cols: 30, rows: 2 });
+
+		await buffer.write("plain \x1b[31mred\x1b[0m done");
+
+		const rendered = buffer.render(30)[0]!;
+		expect(rendered).toContain("plain ");
+		expect(rendered).toContain("\x1b[31mred");
+		expect(rendered).toContain("\x1b[0m done");
+	});
+
 	it("captures the final normal buffer without alternate-screen contents", async () => {
 		const buffer = new HeadlessTerminalBuffer({ cols: 40, rows: 4 });
 
