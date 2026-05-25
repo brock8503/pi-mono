@@ -339,11 +339,13 @@ class VimEditor extends CustomEditor {
 				this.yankRegister = { text: yanked.join("\n"), type: "line" };
 				return;
 			}
-			case "v":
+			case "v": {
+				const cur = this.getCursor();
 				this.mode = "visual";
-				this.visualState = { ...this.getCursor(), anchorLine: this.getCursor().line, anchorCol: this.getCursor().col };
+				this.visualState = { anchorLine: cur.line, anchorCol: cur.col };
 				this.tui.requestRender();
 				return;
+			}
 			case "V":
 				this.mode = "visual-line";
 				this.visualState = { anchorLine: this.getCursor().line, anchorCol: this.getCursor().col };
@@ -911,6 +913,18 @@ class VimEditor extends CustomEditor {
 		// Motions (same as normal mode)
 		const count = this.getCount();
 
+		// Page scroll
+		if (data === "\x04") {
+			for (let i = 0; i < count; i++) super.handleInput("\x1b[6~");
+			this.tui.requestRender();
+			return;
+		}
+		if (data === "\x15") {
+			for (let i = 0; i < count; i++) super.handleInput("\x1b[5~");
+			this.tui.requestRender();
+			return;
+		}
+
 		if (data in DELEGATED_MOTIONS) {
 			const seq = DELEGATED_MOTIONS[data]!;
 			for (let i = 0; i < count; i++) super.handleInput(seq);
@@ -1029,15 +1043,16 @@ class VimEditor extends CustomEditor {
 	}
 
 	private getModeLabel(): string {
-		const modeStr = this.mode.toUpperCase().replace("-", " ");
-		let label = ` -- ${modeStr} -- `;
-
+		const modeNames: Record<Mode, string> = {
+			insert: "INSERT",
+			normal: "NORMAL",
+			visual: "VISUAL",
+			"visual-line": "V-LINE",
+		};
+		const modeStr = modeNames[this.mode];
 		const pending = this.pendingCount + (this.pendingOp ?? "") + (this.awaitingChar ?? "");
-		if (pending) {
-			label = ` -- ${modeStr} -- ${pending} `;
-		}
-
-		return label;
+		if (pending) return ` -- ${modeStr} -- ${pending} `;
+		return ` -- ${modeStr} -- `;
 	}
 }
 
