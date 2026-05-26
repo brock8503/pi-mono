@@ -31,7 +31,6 @@ const DELEGATED_MOTIONS: Record<string, string> = {
 	j: "\x1b[B",
 	k: "\x1b[A",
 	"0": "\x01",
-	$: "\x05",
 	w: "\x1bf",
 	b: "\x1bb",
 };
@@ -231,9 +230,10 @@ class VimEditor extends CustomEditor {
 				return;
 		}
 
-		// Operators
+		// Operators — preserve count for the motion that follows
 		if (data === "d" || data === "y" || data === "c") {
 			this.pendingOp = data;
+			if (count > 1) this.pendingCount = String(count);
 			this.startRecordingEdit([data]);
 			this.tui.requestRender();
 			return;
@@ -272,6 +272,13 @@ class VimEditor extends CustomEditor {
 				this.pendingCount = count > 1 ? String(count) : "";
 				this.tui.requestRender();
 				return;
+			case "$": {
+				const lines = this.getLines();
+				const cursor = this.getCursor();
+				const lineLen = (lines[cursor.line] ?? "").length;
+				this.moveCursorTo(cursor.line, Math.max(0, lineLen - 1));
+				return;
+			}
 			case "^":
 				this.motionFirstNonWhitespace();
 				return;
@@ -304,7 +311,7 @@ class VimEditor extends CustomEditor {
 				return;
 			}
 			case "u":
-				for (let i = 0; i < count; i++) super.handleInput("\x1a");
+				for (let i = 0; i < count; i++) super.handleInput("\x1f");
 				return;
 			case "J":
 				this.startRecordingEdit(["J"]);
@@ -328,7 +335,7 @@ class VimEditor extends CustomEditor {
 				return;
 			case "C":
 				this.startRecordingEdit(["C"]);
-				this.deleteToEndOfLine();
+				this.deleteToEndOfLine(true);
 				this.enterInsertMode();
 				return;
 			case "Y": {
@@ -683,6 +690,12 @@ class VimEditor extends CustomEditor {
 				const pos = this.motionBigWordEnd(count);
 				return pos ? { ...pos } : null;
 			}
+			case "$": {
+				const lines = this.getLines();
+				const cursor = this.getCursor();
+				const lineLen = (lines[cursor.line] ?? "").length;
+				return { line: cursor.line, col: Math.max(0, lineLen - 1) };
+			}
 			case "G": {
 				const lines = this.getLines();
 				return { line: lines.length - 1, col: 0, linewise: true };
@@ -851,7 +864,7 @@ class VimEditor extends CustomEditor {
 
 	// --- Helper Commands ---
 
-	private deleteToEndOfLine(): void {
+	private deleteToEndOfLine(stayAtCol: boolean = false): void {
 		const lines = this.getLines();
 		const cursor = this.getCursor();
 		const ln = lines[cursor.line] ?? "";
@@ -859,7 +872,8 @@ class VimEditor extends CustomEditor {
 		this.yankRegister = { text: deleted, type: "char" };
 		lines[cursor.line] = ln.substring(0, cursor.col);
 		this.setText(lines.join("\n"));
-		this.moveCursorTo(cursor.line, Math.max(0, cursor.col - 1));
+		const targetCol = stayAtCol ? cursor.col : Math.max(0, cursor.col - 1);
+		this.moveCursorTo(cursor.line, targetCol);
 	}
 
 	private joinLines(count: number): void {
@@ -933,6 +947,13 @@ class VimEditor extends CustomEditor {
 		}
 
 		switch (data) {
+			case "$": {
+				const lines = this.getLines();
+				const cursor = this.getCursor();
+				const lineLen = (lines[cursor.line] ?? "").length;
+				this.moveCursorTo(cursor.line, Math.max(0, lineLen - 1));
+				break;
+			}
 			case "e": {
 				const pos = this.motionEndOfWord(count);
 				if (pos) this.moveCursorTo(pos.line, pos.col);
