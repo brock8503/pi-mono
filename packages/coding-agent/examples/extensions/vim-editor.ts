@@ -2,12 +2,6 @@
  * Vim Editor - vim-like modal editing extension
  *
  * Usage: pi --extension ./examples/extensions/vim-editor.ts
- *
- * Modes: normal, insert, visual (char), visual line
- * Motions: h/j/k/l, w/b/e, W/B/E, 0/$, ^, gg/G, f/F/t/T
- * Operators: d/y/c with motions, dd/yy/cc, D/C/Y
- * Commands: i/a/A/I, o/O, x/X, r, p/P, u, J, .
- * Count prefix: 3w, 2dd, 5j, etc.
  */
 
 import { CustomEditor, type ExtensionAPI } from "@mariozechner/pi-coding-agent";
@@ -368,8 +362,6 @@ class VimEditor extends CustomEditor {
 		super.handleInput(data);
 	}
 
-	// --- Direct Motion Methods ---
-
 	private motionFirstNonWhitespace(): void {
 		const lines = this.getLines();
 		const cursor = this.getCursor();
@@ -540,7 +532,6 @@ class VimEditor extends CustomEditor {
 		return { line: cursor.line, col };
 	}
 
-	// --- Awaiting Char Handler ---
 
 	private handleAwaitingChar(data: string): void {
 		const cmd = this.awaitingChar!;
@@ -611,7 +602,6 @@ class VimEditor extends CustomEditor {
 		}
 	}
 
-	// --- Operator Pending ---
 
 	private handleOperatorPending(data: string): void {
 		const op = this.pendingOp!;
@@ -713,7 +703,6 @@ class VimEditor extends CustomEditor {
 		}
 	}
 
-	// --- Operator Execution ---
 
 	private executeOperatorOnRange(
 		op: string,
@@ -828,7 +817,6 @@ class VimEditor extends CustomEditor {
 		this.motionFirstNonWhitespace();
 	}
 
-	// --- Paste ---
 
 	private pasteFromRegister(before: boolean): void {
 		if (!this.yankRegister.text) return;
@@ -862,7 +850,6 @@ class VimEditor extends CustomEditor {
 		}
 	}
 
-	// --- Helper Commands ---
 
 	private deleteToEndOfLine(stayAtCol: boolean = false): void {
 		const lines = this.getLines();
@@ -891,7 +878,6 @@ class VimEditor extends CustomEditor {
 		}
 	}
 
-	// --- Visual Mode ---
 
 	private handleVisualInput(data: string): void {
 		// Toggle modes
@@ -1020,7 +1006,6 @@ class VimEditor extends CustomEditor {
 		this.tui.requestRender();
 	}
 
-	// --- Dot-Repeat System ---
 
 	private startRecordingEdit(keys: string[]): void {
 		this.recording = [...keys];
@@ -1041,7 +1026,6 @@ class VimEditor extends CustomEditor {
 		}
 	}
 
-	// --- Mode Helpers ---
 
 	private enterInsertMode(): void {
 		this.mode = "insert";
@@ -1049,7 +1033,6 @@ class VimEditor extends CustomEditor {
 		this.tui.requestRender();
 	}
 
-	// --- Render ---
 
 	render(width: number): string[] {
 		const lines = super.render(width);
